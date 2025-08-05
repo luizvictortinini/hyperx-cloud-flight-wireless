@@ -14,15 +14,18 @@ import java.net.URL;
 public class UiService extends JFrame {
 
     private final HeadsetStatus headsetStatus;
+    private final AudioService audioService;
     private final JFrame jFrame = new JFrame(Constants.HEADSET_NAME);
     private final JLabel lblHeadsetConnected = new JLabel();
     private final JLabel lblHeadsetOn = new JLabel();
     private final JLabel lblMicrophoneOpen = new JLabel();
+    private final JLabel lblAudioOutput = new JLabel();
     private final JButton btnChangeOutput = new JButton();
 
 
-    public UiService(HeadsetStatus headsetStatus) {
+    public UiService(HeadsetStatus headsetStatus, AudioService audioService) {
         this.headsetStatus = headsetStatus;
+        this.audioService = audioService;
         buildScreen();
     }
 
@@ -51,10 +54,20 @@ public class UiService extends JFrame {
         jPanel.add(lblHeadsetConnected);
         jPanel.add(lblHeadsetOn);
         jPanel.add(lblMicrophoneOpen);
+        jPanel.add(lblAudioOutput);
         jPanel.add(btnChangeOutput);
-        jFrame.setSize(300, 300);
+        
+        // Configurar botão de alternância de saída de áudio
+        btnChangeOutput.setText(Constants.BTN_CHANGE_OUTPUT_SOURCE);
+        btnChangeOutput.addActionListener(e -> {
+            audioService.toggleAudioOutput();
+            loadScreenValues();
+        });
+        
+        jFrame.setSize(350, 350);
         jFrame.setLocationRelativeTo(null);
         jFrame.setResizable(false);
+        jFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         jFrame.add(jPanel);
         jFrame.setVisible(true);
         loadScreenValues();
@@ -64,10 +77,17 @@ public class UiService extends JFrame {
         setLabel(lblHeadsetConnected, Constants.LBL_HEADSET_CONNECTED, headsetStatus.isHeadsetConnected());
         setLabel(lblHeadsetOn, Constants.LBL_HEADSET_ON, headsetStatus.isHeadsetOn());
         setLabel(lblMicrophoneOpen, Constants.LBL_MICROPHONE_OPEN, headsetStatus.isMicrophoneOpen());
+        setLabel(lblAudioOutput, "Saída de Áudio:", audioService.isHeadsetOutput());
+        lblAudioOutput.setText("Saída de Áudio: " + audioService.getCurrentOutputDevice().toUpperCase());
+        
         URL url = UiService.class.getResource(getIcon());
-        ImageIcon icon = new ImageIcon(url);
-        jFrame.setState(JFrame.ICONIFIED);
-        jFrame.setIconImage(icon.getImage());
+        if (url != null) {
+            ImageIcon icon = new ImageIcon(url);
+            jFrame.setIconImage(icon.getImage());
+        }
+        
+        // Atualizar estado do botão baseado na conectividade
+        btnChangeOutput.setEnabled(headsetStatus.isHeadsetConnected());
     }
 
     private void setLabel(JLabel jLabel, String value, boolean isEnabled) {
