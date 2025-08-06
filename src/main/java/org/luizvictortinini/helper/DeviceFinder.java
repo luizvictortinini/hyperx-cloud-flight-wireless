@@ -10,7 +10,7 @@ public class DeviceFinder {
     public static HidDeviceInfo findHeadsetInfo() {
         List<HidDeviceInfo> devList = PureJavaHidApi.enumerateDevices();
         for (HidDeviceInfo info : devList) {
-            if (info.getProductString().contains(Constants.HEADSET_FULL_NAME)) {
+            if (info.getProductString().contains(Constants.HEADSET_NAME)) {
                 return info;
             }
         }
