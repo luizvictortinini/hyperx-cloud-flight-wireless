@@ -62,6 +62,10 @@ public class AudioService {
         return isHeadsetOutput;
     }
 
+    public boolean isHeadsetAvailable() {
+        return audioStrategy.isHeadsetAvailable();
+    }
+
     public void initializeAudioDevices() {
         audioStrategy.initialize();
     }

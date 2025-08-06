@@ -6,95 +6,90 @@ import purejavahidapi.HidDevice;
 import purejavahidapi.PureJavaHidApi;
 
 import java.io.IOException;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class DeviceDetectionService {
+    private static final Logger LOGGER = Logger.getLogger(DeviceDetectionService.class.getName());
     private final HeadsetStatus headsetStatus;
     private final AudioService audioService;
     private HidDevice hidDevice;
-    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
-    private boolean isMonitoring = false;
+    private final ScheduledExecutorService scheduler;
+    private volatile boolean isMonitoring = false;
 
     public DeviceDetectionService(HeadsetStatus headsetStatus, AudioService audioService) {
         this.headsetStatus = headsetStatus;
         this.audioService = audioService;
+        this.scheduler = Executors.newSingleThreadScheduledExecutor();
     }
 
-    public void startMonitoring() {
+    public synchronized void startMonitoring() {
         if (isMonitoring) return;
-        
         isMonitoring = true;
-        
-        // Tentar conectar imediatamente
-        tryConnect();
-        
-        // Agendar verificação periódica a cada 5 segundos
+        // Check immediately
+        scheduler.submit(this::tryConnect);
+        // Schedule periodic check every 5 seconds
         scheduler.scheduleAtFixedRate(this::tryConnect, 5, 5, TimeUnit.SECONDS);
     }
 
-    public void stopMonitoring() {
+    public synchronized void stopMonitoring() {
+        if (!isMonitoring) return;
         isMonitoring = false;
-        scheduler.shutdown();
+        scheduler.shutdownNow();
         if (hidDevice != null) {
-            try {
-                hidDevice.close();
-            } catch (IOException e) {
-                System.err.println("Erro ao fechar dispositivo: " + e.getMessage());
-            }
+            hidDevice.close();
+            hidDevice = null;
         }
     }
 
     private void tryConnect() {
-        if (hidDevice != null && hidDevice.isOpen()) {
-            return; // Já conectado
-        }
-
         try {
-            hidDevice = PureJavaHidApi.openDevice(DeviceFinder.findHeadsetInfo());
-            if (hidDevice != null && hidDevice.isOpen()) {
-                headsetStatus.setHeadsetConnected(true);
-                headsetStatus.setHeadsetOn(true);
-                System.out.println("Headset HyperX Cloud Flight detectado e conectado!");
-                
-                // Inicializar áudio se disponível
-                audioService.initializeAudioDevices();
-                
-                // Se o headset estiver disponível como dispositivo de áudio, configurar
-                if (audioService.isHeadsetAvailable()) {
-                    audioService.switchToHeadsetAudio();
+            Optional.ofNullable(DeviceFinder.findHeadsetInfo()).ifPresentOrElse(info -> {
+                if (hidDevice != null) {
+                    // Já está aberto (considera conectado)
+                    return;
                 }
-            }
-        } catch (IOException e) {
-            // Dispositivo não encontrado ou erro de conexão
-            if (headsetStatus.isHeadsetConnected()) {
-                headsetStatus.setHeadsetConnected(false);
-                headsetStatus.setHeadsetOn(false);
-                System.out.println("Headset desconectado");
-            }
+                // Fechar anterior se houver
+                closeCurrentDevice();
+                // Tentar abrir
+                try {
+                    HidDevice device = PureJavaHidApi.openDevice(info);
+                    if (device != null) {
+                        hidDevice = device;
+                        headsetStatus.setHeadsetConnected(true);
+                        headsetStatus.setHeadsetOn(true);
+                        LOGGER.info("Headset HyperX Cloud Flight detectado e conectado!");
+                        audioService.initializeAudioDevices();
+                        if (audioService.isHeadsetAvailable()) {
+                            audioService.switchToHeadsetAudio();
+                        }
+                    }
+                } catch (IOException e) {
+                    LOGGER.log(Level.WARNING, "Erro ao abrir dispositivo HID: {0}", e.getMessage());
+                }
+            }, this::handleDisconnected);
         } catch (Exception e) {
-            System.err.println("Erro ao tentar conectar com o headset: " + e.getMessage());
+            LOGGER.log(Level.SEVERE, "Erro ao tentar conectar com o headset", e);
         }
     }
 
-    public HidDevice getHidDevice() {
-        return hidDevice;
+    private void handleDisconnected() {
+        if (headsetStatus.isHeadsetConnected()) {
+            headsetStatus.setHeadsetConnected(false);
+            headsetStatus.setHeadsetOn(false);
+            LOGGER.info("Headset desconectado");
+        }
+        closeCurrentDevice();
     }
 
-    public boolean isConnected() {
-        return hidDevice != null && hidDevice.isOpen();
-    }
-
-    public void reconnect() {
+    private void closeCurrentDevice() {
         if (hidDevice != null) {
-            try {
-                hidDevice.close();
-            } catch (IOException e) {
-                System.err.println("Erro ao fechar dispositivo para reconexão: " + e.getMessage());
-            }
+            hidDevice.close();
+            hidDevice = null;
         }
-        hidDevice = null;
-        tryConnect();
     }
-} 
+}

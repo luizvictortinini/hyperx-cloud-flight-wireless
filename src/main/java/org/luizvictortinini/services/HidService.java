@@ -42,24 +42,29 @@ public class HidService {
 
     private void connectToDevice() {
         try {
-            hidDevice = PureJavaHidApi.openDevice(DeviceFinder.findHeadsetInfo());
-            if (hidDevice != null && hidDevice.isOpen()) {
+            var headsetInfo = DeviceFinder.findHeadsetInfo();
+            if (headsetInfo == null) {
+                System.out.println("Headset não encontrado. Aguardando conexão...");
+                return;
+            }
+            hidDevice = PureJavaHidApi.openDevice(headsetInfo);
+            if (hidDevice != null) {
                 final GlobalHidListener globalHidListener = new GlobalHidListener(headsetStatus, audioService);
                 hidDevice.setInputReportListener(globalHidListener);
                 hidDevice.setDeviceRemovalListener(globalHidListener);
-                
+
                 headsetStatus.setHeadsetConnected(true);
                 headsetStatus.setHeadsetOn(true);
-                
+
                 System.out.println("Headset HyperX Cloud Flight conectado!");
-                
+
                 // Configurar áudio se disponível
                 if (audioService.isHeadsetAvailable()) {
                     audioService.switchToHeadsetAudio();
                 }
             }
         } catch (IOException e) {
-            System.out.println("Headset não encontrado. Aguardando conexão...");
+            System.out.println("Erro de IO ao tentar conectar o headset: " + e.getMessage());
         } catch (Exception e) {
             System.err.println("Erro ao conectar com o headset: " + e.getMessage());
         }
@@ -68,11 +73,7 @@ public class HidService {
     public void stop() {
         deviceDetectionService.stopMonitoring();
         if (hidDevice != null) {
-            try {
-                hidDevice.close();
-            } catch (IOException e) {
-                System.err.println("Erro ao fechar dispositivo: " + e.getMessage());
-            }
+            hidDevice.close();
         }
     }
 }
